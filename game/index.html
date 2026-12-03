@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lagoon Rush — Neon Tide Grand Prix</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #06121f; font-family: "Trebuchet MS", Verdana, sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #eaf6ff; text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+  .panel { background: rgba(4, 18, 32, .72); border: 1px solid rgba(120, 220, 255, .35); border-radius: 12px; padding: 8px 12px; }
+  #hudTop { position: absolute; top: 10px; left: 10px; display: flex; gap: 10px; align-items: flex-start; }
+  #hudTop .big { font-size: 26px; font-weight: 900; letter-spacing: 1px; }
+  #hudTop .sub { font-size: 12px; opacity: .85; letter-spacing: 2px; text-transform: uppercase; }
+  #speedo { position: absolute; right: 14px; bottom: 12px; text-align: right; }
+  #speedo .num { font-size: 54px; font-weight: 900; line-height: .9; color: #7df9ff; }
+  #speedo .unit { font-size: 13px; letter-spacing: 3px; opacity: .85; }
+  #nitroBar { width: 190px; height: 12px; border: 1px solid #7df9ff; border-radius: 6px; margin-top: 6px; overflow: hidden; background: rgba(0,0,0,.5); }
+  #nitroFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff9d00, #ffe14d, #7df9ff); }
+  #posBadge { position: absolute; left: 14px; bottom: 12px; }
+  #posBadge .num { font-size: 46px; font-weight: 900; color: #ffe14d; line-height: .9; }
+  #raceTimer { position: absolute; top: 10px; right: 10px; text-align: right; }
+  #raceTimer .t { font-size: 22px; font-weight: 800; }
+  #minimap { position: absolute; right: 14px; top: 64px; background: rgba(4,18,32,.72); border: 1px solid rgba(120,220,255,.35); border-radius: 10px; }
+  #toast { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); font-size: 44px; font-weight: 900; color: #ffe14d; letter-spacing: 2px; opacity: 0; transition: opacity .2s; }
+  #countdown { position: absolute; top: 34%; left: 50%; transform: translate(-50%,-50%); font-size: 110px; font-weight: 900; color: #fff; }
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(3, 10, 20, .62); pointer-events: auto; color: #eaf6ff; }
+  .card { width: min(860px, 94vw); max-height: 92vh; overflow: auto; background: linear-gradient(160deg, #0a2438, #06121f 60%, #0b2a1e); border: 2px solid #2fd4ff; border-radius: 18px; padding: 22px 26px; box-shadow: 0 0 60px rgba(47,212,255,.35); }
+  .card h1 { margin: 0; font-size: 44px; letter-spacing: 2px; color: #7df9ff; }
+  .card h1 .rush { color: #ffe14d; }
+  .card h2 { margin: 18px 0 8px; font-size: 18px; color: #7df9ff; letter-spacing: 1px; }
+  .card p { margin: 6px 0; line-height: 1.5; }
+  .tag { display: inline-block; background: #ffe14d; color: #10222e; font-weight: 900; padding: 2px 10px; border-radius: 20px; font-size: 13px; letter-spacing: 1px; }
+  .choices { display: flex; gap: 10px; flex-wrap: wrap; }
+  .choice { pointer-events: auto; cursor: pointer; border: 2px solid rgba(125,249,255,.5); background: rgba(10,40,60,.8); color: #eaf6ff; border-radius: 12px; padding: 10px 12px; min-width: 170px; text-align: left; font: inherit; }
+  .choice b { display: block; font-size: 16px; }
+  .choice span { font-size: 12px; opacity: .85; line-height: 1.35; display: block; margin-top: 3px; }
+  .choice.sel { border-color: #ffe14d; background: #123a4d; box-shadow: 0 0 0 2px #ffe14d inset; }
+  .choice:disabled { opacity: .45; cursor: default; }
+  .btn { pointer-events: auto; cursor: pointer; border: 0; border-radius: 12px; padding: 13px 26px; font: inherit; font-size: 19px; font-weight: 900; letter-spacing: 1px; background: linear-gradient(90deg, #ff9d00, #ffe14d); color: #14202a; margin-top: 16px; }
+  .btn.ghost { background: transparent; border: 2px solid #7df9ff; color: #7df9ff; font-size: 15px; padding: 9px 18px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .stat { font-size: 15px; }
+  .stat b { color: #ffe14d; }
+  kbd { background: #123a4d; border: 1px solid #7df9ff; border-radius: 5px; padding: 1px 7px; font-family: inherit; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Lagoon Rush: a top-down neon racing game. Steer with arrow keys or WASD, Space for nitro."></canvas>
+<div id="hud">
+  <div id="hudTop">
+    <div class="panel"><div class="big" id="lapLabel">LAP 1/3</div><div class="sub" id="trackLabel">Lagoon Loop</div></div>
+    <div class="panel"><div class="big" id="bestLabel">--:--.---</div><div class="sub">Best lap</div></div>
+    <div class="panel"><div class="big" id="sparkLabel">0 ⚡</div><div class="sub">Sparks · Spark Garage</div></div>
+  </div>
+  <div id="raceTimer" class="panel"><div class="t" id="timeLabel">0:00.000</div><div class="sub">Race time</div></div>
+  <canvas id="minimap" width="220" height="150"></canvas>
+  <div id="posBadge" class="panel"><div class="num" id="posLabel">5th</div><div class="sub">Position · 5 racers</div></div>
+  <div id="speedo"><div class="num"><span id="speedLabel">0</span></div><div class="unit">KM/H · <span id="gearLabel">N</span></div><div id="nitroBar"><div id="nitroFill"></div></div><div class="sub" style="font-size:12px;letter-spacing:2px">NITRO — HOLD SPACE · DRIFT SPARK CHARGES IT</div></div>
+  <div id="toast"></div>
+  <div id="countdown"></div>
+</div>
+
+<div id="menuScreen" class="screen">
+  <div class="card">
+    <span class="tag">NEON TIDE GRAND PRIX · 3 LAPS · 5 RACERS</span>
+    <h1>LAGOON <span class="rush">RUSH</span></h1>
+    <p>Race the glowing lagoon circuits of Tidewater Bay. Brake early, ride the <b>Slipstream Boost</b> behind rivals, and charge your nitro with a <b>Drift Spark</b> — then burn it down the home straight and take the chequered flag.</p>
+    <h2>1 · Pick your track</h2>
+    <div class="choices" id="trackChoices"></div>
+    <h2>2 · Pick your car</h2>
+    <div class="choices" id="carChoices"></div>
+    <h2>3 · Spark Garage — spend sparks on upgrades</h2>
+    <p class="stat">Your sparks: <b id="menuSparks">0 ⚡</b> · Trophies: <b id="menuTrophies">—</b></p>
+    <div class="choices" id="garageChoices"></div>
+    <div class="row">
+      <button class="btn" id="raceBtn">▶ START RACE</button>
+      <button class="btn ghost" id="howBtn">How to play</button>
+    </div>
+    <p id="howText" class="hidden">Steer <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> · throttle <kbd>↑</kbd>/<kbd>W</kbd> · brake <kbd>↓</kbd>/<kbd>S</kbd> · nitro <kbd>Space</kbd> (hold) · pause <kbd>P</kbd> · restart <kbd>R</kbd> · camera <kbd>C</kbd> · mute <kbd>M</kbd>. Draft close behind a rival to fill Slipstream Boost; drift through corners (steer hard at speed) to charge Drift Spark. First over the line after 3 laps wins. Mouse works on every menu button.</p>
+  </div>
+</div>
+
+<div id="resultScreen" class="screen hidden">
+  <div class="card">
+    <span class="tag" id="resultTag">RACE COMPLETE</span>
+    <h1 id="resultTitle">FINISH!</h1>
+    <p id="resultLine"></p>
+    <p class="stat" id="resultStats"></p>
+    <p class="stat" id="resultTrophy"></p>
+    <div class="row">
+      <button class="btn" id="againBtn">↻ RACE AGAIN</button>
+      <button class="btn ghost" id="menuBtn">Change track / car</button>
+    </div>
+  </div>
+</div>
+
+<div id="pauseScreen" class="screen hidden">
+  <div class="card" style="width:min(480px,94vw)">
+    <h1>PAUSED</h1>
+    <p>Take a breath. The lagoon waits.</p>
+    <div class="row">
+      <button class="btn" id="resumeBtn">▶ RESUME</button>
+      <button class="btn ghost" id="quitBtn">Quit to menu</button>
+    </div>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
